@@ -95,6 +95,27 @@ body.pg-hide-channel-reactions .bubbles-inner.is-broadcast reactions-element {
   display: none;
 }
 
+// * «Кнопка комментариев под постами» off: the comments open from the post's menu
+body.pg-hide-comments .bubbles-inner.is-broadcast .replies {
+  display: none;
+}
+
+// * and the bubble no longer makes room for it: the media's lower corners, the time over it, the height beside
+body.pg-hide-comments .bubbles-inner.is-broadcast .bubble.with-replies {
+  .attachment {
+    border-end-start-radius: var(--border-end-start-radius);
+    border-end-end-radius: var(--border-end-end-radius);
+  }
+
+  &:not(.sticker):not(.with-beside-replies) .time.is-floating {
+    bottom: .1875rem;
+  }
+
+  &.with-beside-replies .bubble-content {
+    min-height: 0;
+  }
+}
+
 // * message filters: a strip instead of the message, or nothing at all
 .bubble.pg-filtered {
   > *:not(.pg-filter-strip) {

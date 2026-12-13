@@ -6,7 +6,8 @@
 
 import I18n from '@lib/langPack';
 import type {ButtonMenuItemOptionsVerifiable} from '@components/buttonMenu';
-import {pt} from '@/plumagram/settings';
+import {plumaSettings, pt} from '@/plumagram/settings';
+import {getTargetBubble} from '@/plumagram/target';
 import {createOverlay, focusSoon, makeTitle} from '@/plumagram/overlay';
 import Icon from '@components/icon';
 import liteMode from '@helpers/liteMode';
@@ -30,7 +31,13 @@ function save(settings: MenuSettings) {
   } catch(err) {}
 }
 
-type OwnItem = {id: string, icon: string, label: () => string, onlySaved?: boolean, run: () => void};
+type OwnItem = {id: string, icon: string, label: () => string, onlySaved?: boolean, when?: () => boolean, run: () => void};
+
+/** The comments button of the post the menu is for, when the button itself is hidden by the setting */
+function hiddenCommentsButton() {
+  if(plumaSettings().commentsButton) return;
+  return getTargetBubble()?.querySelector<HTMLElement>('.replies');
+}
 
 const OWN_ITEMS: OwnItem[] = [{
   id: 'pg:remind', icon: 'schedule', label: () => pt('Напомнить позже…', 'Remind me later…'),
@@ -44,6 +51,10 @@ const OWN_ITEMS: OwnItem[] = [{
 }, {
   id: 'pg:tag', icon: 'tag', label: () => pt('Поставить метку…', 'Add a tag…'), onlySaved: true,
   run: () => import('@/plumagram/storage').then(({tagHoveredSavedMessage}) => tagHoveredSavedMessage())
+}, {
+  id: 'pg:comments', icon: 'comments', label: () => pt('Комментарии', 'Comments'),
+  when: () => !!hiddenCommentsButton(),
+  run: () => hiddenCommentsButton()?.click()
 }, {
   id: 'pg:similar', icon: 'eyecross', label: () => pt('Скрывать похожие…', 'Hide similar messages…'),
   run: () => import('@/plumagram/filters').then(({hideSimilarToHovered}) => hideSimilarToHovered())
@@ -72,6 +83,7 @@ export function arrangeMessageMenu<T extends ButtonMenuItemOptionsVerifiable>(bu
   const own: T[] = !options.forMessage ? [] : OWN_ITEMS
   .filter((item) => !item.onlySaved || options.inSaved)
   .filter((item) => item.id !== 'pg:saved' || !options.inSaved)
+  .filter((item) => !item.when || item.when())
   .map((item) => ({icon: item.icon as any, regularText: item.label(), onClick: item.run, pgId: item.id} as any as T));
 
   // * ours go before «Удалить» (the red one stays last, as one is used to)
