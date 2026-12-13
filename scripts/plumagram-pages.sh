@@ -19,6 +19,18 @@ git ls-files public \
   | (cd public && rsync -a --ignore-existing --files-from=- . "$OUT/")
 touch "$OUT/.nojekyll"
 
+# * the files this build made, by name; the next deploy keeps them, as below
+(cd "$OUT" && find . -type f ! -name '*.html' ! -name '.nojekyll' | grep -E -- '-[A-Za-z0-9_-]{8}\.[a-z0-9]+$' | sed 's|^\./||' | sort > .build-files)
+
+# * the previous build's files stay one more deploy: Pages serves its HTML from cache for up to 10 minutes, and a
+# * page still on it (or a tab open on it) asks for its own chunks and styles — gone, it fell apart unstyled
+PREV="$ROOT/tmp/plumagram-pages-prev"
+rm -rf "$PREV"
+if git clone -q --depth 1 --branch gh-pages "$REPO" "$PREV" 2>/dev/null && [ -f "$PREV/.build-files" ]; then
+  (cd "$PREV" && rsync -a --ignore-existing --files-from=.build-files . "$OUT/")
+fi
+rm -rf "$PREV"
+
 cd "$OUT"
 git init -q -b gh-pages
 git add -A
