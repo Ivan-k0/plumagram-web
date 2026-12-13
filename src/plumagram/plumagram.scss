@@ -108,7 +108,8 @@ body.pg-hide-channel-reactions .bubbles-inner.is-broadcast reactions-element {
   }
 }
 
-.bubble.pg-filtered-fully {
+.bubble.pg-filtered-fully,
+.bubble.pg-blocked-sender {
   display: none !important;
 }
 

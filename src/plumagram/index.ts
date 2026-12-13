@@ -598,7 +598,7 @@ export function openPlumaSettings() {
 
   const title = makeTitle('PlumaGram');
 
-  const makeRow = (key: 'noPeek' | 'noPeekBars' | 'noAds' | 'hideChannelReactions' | 'hideSubscribeLine' | 'transcribeAccurate', icon: Icon, text: string, sub: string, toggle: () => void, isEnabled?: () => boolean) =>
+  const makeRow = (key: 'noPeek' | 'noPeekBars' | 'noAds' | 'hideChannelReactions' | 'hideSubscribeLine' | 'hideBlocked' | 'transcribeAccurate', icon: Icon, text: string, sub: string, toggle: () => void, isEnabled?: () => boolean) =>
     makeSwitchRow(text, sub, () => plumaSettings()[key], toggle, {icon, isEnabled});
 
   const transferRow = document.createElement('div');
@@ -618,6 +618,11 @@ export function openPlumaSettings() {
     makeCaption(pt('Приватность', 'Privacy')),
     makeRow('noPeek', 'hide', pt('Не подглядывай!', 'No peeking!'), pt('Размывать список чатов и сообщения, открывать при наведении', 'Blur the chat list and messages, reveal on hover'), toggleNoPeek),
     makeRow('noPeekBars', 'lock', pt('…чёрными полосами вместо размытия', '…as black bars instead of the blur'), pt('Как в секретных документах. Быстрее на слабом компьютере', 'Like a declassified document. Faster on a weak computer'), () => togglePlumaSetting('noPeekBars'), () => plumaSettings().noPeek),
+    makeCaption(pt('Чаты', 'Chats')),
+    makeRow('hideBlocked', 'stop', pt('Скрывать сообщения заблокированных', 'Hide messages of blocked users'), pt('Их сообщения не видны нигде, даже полоской', 'Their messages are shown nowhere, not even as a strip'), () => {
+      togglePlumaSetting('hideBlocked');
+      import('@/plumagram/blocked').then(({onHideBlockedChanged}) => onHideBlockedChanged());
+    }),
     makeCaption(pt('Каналы', 'Channels')),
     makeRow('noAds', 'ads', pt('Без рекламы', 'No ads'), pt('Не показывать рекламные сообщения в каналах и ботах', 'Hide sponsored messages in channels and bots'), toggleNoAds),
     makeRow('hideChannelReactions', 'reactions', pt('Скрыть реакции в каналах', 'Hide reactions in channels'), pt('Под постами каналов не будет реакций', 'No reactions under channel posts'), toggleChannelReactions),

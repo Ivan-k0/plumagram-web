@@ -17,6 +17,8 @@ export type PlumaSettings = {
   hideChannelReactions: boolean,
   /** the «Подписаться» line a channel adds under its posts is not shown */
   hideSubscribeLine: boolean,
+  /** messages of blocked people and channels are not shown */
+  hideBlocked: boolean,
   /** «Не беспокоить»: no notifications and sounds in this tab until this moment (ms) */
   quietUntil: number,
   /** voice messages are transcribed in this browser (the model download was agreed to) */
@@ -37,6 +39,7 @@ const DEFAULTS: PlumaSettings = {
   noAds: true,
   hideChannelReactions: false,
   hideSubscribeLine: true,
+  hideBlocked: false,
   quietUntil: 0,
   videoQuality: 0,
   localTranscribe: false,
@@ -67,7 +70,7 @@ export function setPlumaSetting<K extends keyof PlumaSettings>(key: K, value: Pl
   } catch(err) {}
 }
 
-export function togglePlumaSetting(key: 'noPeek' | 'noPeekBars' | 'noAds' | 'hideChannelReactions' | 'hideSubscribeLine' | 'transcribeAccurate') {
+export function togglePlumaSetting(key: 'noPeek' | 'noPeekBars' | 'noAds' | 'hideChannelReactions' | 'hideSubscribeLine' | 'hideBlocked' | 'transcribeAccurate') {
   setPlumaSetting(key, !settingsSignal()[key]);
   return settingsSignal()[key];
 }

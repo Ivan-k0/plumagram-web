@@ -1,6 +1,7 @@
 import buttonKeyDown from '@helpers/solid/buttonKeyDown';
 import {plumaSettings} from '@/plumagram/settings';
 import {withoutSubscribeLine} from '@/plumagram/subscribeLine';
+import {markBubbleSender} from '@/plumagram/blocked';
 import makeMediaPreviewsAccessible from '@helpers/dom/mediaPreviewAccessibility';
 import type {AppImManager, ChatSavedPosition, ChatSetInnerPeerOptions, ChatSetPeerOptions} from '@lib/appImManager';
 import type {HistoryResult, MyEphemeralMessage, MyMessage} from '@appManagers/appMessagesManager';
@@ -8028,6 +8029,7 @@ export default class ChatBubbles {
       newBubble.dataset.mid = '' + (isMessage(message) ? message.mid : message.id);
       newBubble.dataset.peerId = '' + (isMessage(message) ? message.peerId : this.chat.peerId);
       newBubble.dataset.timestamp = '' + message.date;
+      if(isMessage(message)) markBubbleSender(newBubble, message.fromId); // * PlumaGram: «Скрывать сообщения заблокированных»
       realMiddleware.onClean(() => {
         if(!newBubble.isConnected) middlewareHelper.destroy();
       });
