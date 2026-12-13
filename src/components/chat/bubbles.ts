@@ -1,5 +1,6 @@
 import buttonKeyDown from '@helpers/solid/buttonKeyDown';
 import {plumaSettings} from '@/plumagram/settings';
+import {withoutSubscribeLine} from '@/plumagram/subscribeLine';
 import makeMediaPreviewsAccessible from '@helpers/dom/mediaPreviewAccessibility';
 import type {AppImManager, ChatSavedPosition, ChatSetInnerPeerOptions, ChatSetPeerOptions} from '@lib/appImManager';
 import type {HistoryResult, MyEphemeralMessage, MyMessage} from '@appManagers/appMessagesManager';
@@ -9500,6 +9501,13 @@ export default class ChatBubbles {
         // totalEntities = message.entities;
         totalEntities = message.totalEntities;
         messageWithMessage = message;
+      }
+
+      // * PlumaGram: the «Подписаться» line a channel adds under its posts is not drawn
+      if(this.chat.isBroadcast && context.messageMessage && plumaSettings().hideSubscribeLine) {
+        const shown = withoutSubscribeLine(context.messageMessage, totalEntities, apiManagerProxy.getChat(this.peerId.toChatId()));
+        context.messageMessage = shown.text;
+        totalEntities = shown.entities;
       }
 
       const document = (context.messageMedia as MessageMedia.messageMediaDocument)?.document as MyDocument;
