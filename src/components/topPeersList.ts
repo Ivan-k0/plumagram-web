@@ -1,7 +1,8 @@
 import rootScope from '@lib/rootScope';
+import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
 import {createSearchGroup, SearchGroup} from '@components/searchGroup';
 import {Middleware} from '@helpers/middleware';
-import {MyTopPeer} from '@lib/appManagers/appUsersManager';
+import type {MyTopPeer, TopPeerType} from '@lib/appManagers/appUsersManager';
 import {hotReloadGuard} from '@lib/solidjs/hotReloadGuardProvider';
 
 /**
@@ -40,13 +41,16 @@ export default function createTopPeersList({
   onFound,
   group,
   modifyPeers,
-  className
+  className,
+  forwardsFirst
 }: {
   middleware: Middleware,
   onFound?: () => void,
   group?: SearchGroup,
   modifyPeers?: (peers: MyTopPeer[]) => MyTopPeer[],
-  className?: string
+  className?: string,
+  /** PlumaGram, as in the app's share sheet: the people and chats one forwards to most come before the correspondents */
+  forwardsFirst?: boolean
 }) {
   const autonomous = !group;
   group ??= createSearchGroup({
@@ -60,8 +64,12 @@ export default function createTopPeersList({
     clickable: !!onFound
   });
 
-  const promise = rootScope.managers.appUsersManager.getTopPeers('correspondents').then((peers) => {
+  const managers = bindManagersToSession(rootScope.managers);
+  const types: TopPeerType[] = forwardsFirst ? ['forward_users', 'forward_chats', 'correspondents'] : ['correspondents'];
+  const promise = Promise.all(types.map((type) => managers.appUsersManager.getTopPeers(type).catch((): MyTopPeer[] => []))).then((lists) => {
     if(!middleware()) return;
+    const seen = new Set<PeerId>();
+    let peers = lists.flat().filter((peer) => !seen.has(peer.id) && !!seen.add(peer.id));
 
     if(modifyPeers) {
       peers = modifyPeers(peers.slice());

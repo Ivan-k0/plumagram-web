@@ -31,7 +31,7 @@ import MTProtoMessagePort from '@lib/mainWorker/mainMessagePort';
 import pause from '@helpers/schedulers/pause';
 
 export type User = MTUser.user;
-export type TopPeerType = 'correspondents' | 'bots_inline' | 'bots_app' | 'bots_guestchat';
+export type TopPeerType = 'correspondents' | 'bots_inline' | 'bots_app' | 'bots_guestchat' | 'forward_users' | 'forward_chats';
 export type MyTopPeer = {id: PeerId, rating: number};
 
 // The recent-peer lists kept in state: the state key holding the list, and the peers-storage key

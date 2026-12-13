@@ -520,6 +520,7 @@ export default function showPickUserPopup(options: PopupPickUserOptions) {
       const {group, promise} = createTopPeersList({
         middleware,
         className: 'popup-forward-top-peers collapsable',
+        forwardsFirst: true,
         modifyPeers: (peers) => {
           findAndSplice(peers, (peer) => peer.id === rootScope.myId);
           peers.unshift({
