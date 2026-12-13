@@ -6,7 +6,7 @@
 
 import rootScope from '@lib/rootScope';
 import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
-import {pt} from '@/plumagram/settings';
+import {formatDate, pt} from '@/plumagram/settings';
 import {closeOverlay, createOverlay, focusSoon, makeTitle, openChoicePicker} from '@/plumagram/overlay';
 import {buildExport, exportFileName, type ExportedMessage, type ExportFormat} from '@/plumagram/chatExportFormat';
 import {toast} from '@components/toast';
@@ -78,8 +78,9 @@ async function runExport(peerId: PeerId, format: ExportFormat) {
     }
 
     exported.reverse();
+    const stamp = formatDate(new Date(), {dateStyle: 'medium', timeStyle: 'short'});
     const content = buildExport(format, title, exported, {
-      header: pt(`Сообщений: ${exported.length} · экспорт ${new Date().toLocaleString()}`, `Messages: ${exported.length} · exported ${new Date().toLocaleString()}`),
+      header: pt(`Сообщений: ${exported.length} · экспорт ${stamp}`, `Messages: ${exported.length} · exported ${stamp}`),
       forwarded: (name) => pt(`Переслано от ${name}`, `Forwarded from ${name}`)
     });
     const blob = new Blob([content], {type: format === 'html' ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8'});
