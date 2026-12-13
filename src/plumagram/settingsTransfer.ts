@@ -9,7 +9,7 @@ import {plumaSettings, pt, setPlumaSetting, PlumaSettings} from '@/plumagram/set
 import {addFilterRule, FilterRule, getFilterRules, removeFilterRule} from '@/plumagram/filters';
 
 const FILE_NAME = 'PlumaGram-настройки.json';
-const KEYS: (keyof PlumaSettings)[] = ['noPeek', 'noAds', 'hideChannelReactions', 'hideSubscribeLine', 'hideBlocked', 'commentsButton', 'transcribeAccurate', 'theme'];
+const KEYS: (keyof PlumaSettings)[] = ['noPeek', 'noAds', 'hideChannelReactions', 'hideSubscribeLine', 'hideBlocked', 'commentsButton', 'skipOwnVoices', 'nextChannel', 'transcribeAccurate', 'theme'];
 
 /** The settings as the text of the file */
 export function exportSettingsText() {

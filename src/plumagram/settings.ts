@@ -21,6 +21,10 @@ export type PlumaSettings = {
   hideBlocked: boolean,
   /** the comments button under channel posts (off — the comments open from the post's menu) */
   commentsButton: boolean,
+  /** «Голосовые подряд»: the next voice message or round after one ends skips one's own */
+  skipOwnVoices: boolean,
+  /** «Свайп к следующему каналу»: at the end of a channel, a card to the next one with unread posts */
+  nextChannel: boolean,
   /** «Не беспокоить»: no notifications and sounds in this tab until this moment (ms) */
   quietUntil: number,
   /** voice messages are transcribed in this browser (the model download was agreed to) */
@@ -43,6 +47,8 @@ const DEFAULTS: PlumaSettings = {
   hideSubscribeLine: true,
   hideBlocked: false,
   commentsButton: true,
+  skipOwnVoices: false,
+  nextChannel: true,
   quietUntil: 0,
   videoQuality: 0,
   localTranscribe: false,
@@ -73,7 +79,7 @@ export function setPlumaSetting<K extends keyof PlumaSettings>(key: K, value: Pl
   } catch(err) {}
 }
 
-export function togglePlumaSetting(key: 'noPeek' | 'noPeekBars' | 'noAds' | 'hideChannelReactions' | 'hideSubscribeLine' | 'hideBlocked' | 'commentsButton' | 'transcribeAccurate') {
+export function togglePlumaSetting(key: 'noPeek' | 'noPeekBars' | 'noAds' | 'hideChannelReactions' | 'hideSubscribeLine' | 'hideBlocked' | 'commentsButton' | 'skipOwnVoices' | 'nextChannel' | 'transcribeAccurate') {
   setPlumaSetting(key, !settingsSignal()[key]);
   return settingsSignal()[key];
 }

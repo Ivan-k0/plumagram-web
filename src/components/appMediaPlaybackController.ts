@@ -24,6 +24,7 @@ import onMediaLoad from '@helpers/onMediaLoad';
 import EventListenerBase from '@helpers/eventListenerBase';
 import animationIntersector from '@components/animationIntersector';
 import apiManagerProxy from '@lib/apiManagerProxy';
+import {plumaSettings} from '@/plumagram/settings';
 import setCurrentTime from '@helpers/dom/setCurrentTime';
 import {pinObjectURL} from '@helpers/objectUrl';
 import clearMediaElementSource from '@helpers/dom/clearMediaElementSource';
@@ -939,6 +940,18 @@ export class AppMediaPlaybackController extends EventListenerBase<{
     // console.log('on media end');
 
     const listLoader = this.listLoader;
+    // * PlumaGram «Голосовые подряд — пропускать свои»: one's own voice messages and rounds are stepped over
+    if(!this.lockedSwitchers && listLoader && this.playingMediaType !== 'audio' && plumaSettings().skipOwnVoices) {
+      const next = listLoader.getNext(true);
+      const firstOther = next.findIndex((item) => !apiManagerProxy.getMessageByPeer(item.peerId, item.mid)?.pFlags?.out);
+      if(firstOther === -1) {
+        this.stop();
+        this.dispatchEvent('stop');
+        return;
+      }
+      if(firstOther > 0 && this.go(firstOther + 1)) return;
+    }
+
     if(
       this.lockedSwitchers ||
       (!this.round && listLoader.current && !listLoader.getNext(false).length) ||

@@ -598,7 +598,7 @@ export function openPlumaSettings() {
 
   const title = makeTitle('PlumaGram');
 
-  const makeRow = (key: 'noPeek' | 'noPeekBars' | 'noAds' | 'hideChannelReactions' | 'hideSubscribeLine' | 'hideBlocked' | 'commentsButton' | 'transcribeAccurate', icon: Icon, text: string, sub: string, toggle: () => void, isEnabled?: () => boolean) =>
+  const makeRow = (key: 'noPeek' | 'noPeekBars' | 'noAds' | 'hideChannelReactions' | 'hideSubscribeLine' | 'hideBlocked' | 'commentsButton' | 'skipOwnVoices' | 'nextChannel' | 'transcribeAccurate', icon: Icon, text: string, sub: string, toggle: () => void, isEnabled?: () => boolean) =>
     makeSwitchRow(text, sub, () => plumaSettings()[key], toggle, {icon, isEnabled});
 
   const transferRow = document.createElement('div');
@@ -626,9 +626,11 @@ export function openPlumaSettings() {
     makeCaption(pt('Каналы', 'Channels')),
     makeRow('noAds', 'ads', pt('Без рекламы', 'No ads'), pt('Не показывать рекламные сообщения в каналах и ботах', 'Hide sponsored messages in channels and bots'), toggleNoAds),
     makeRow('hideChannelReactions', 'reactions', pt('Скрыть реакции в каналах', 'Hide reactions in channels'), pt('Под постами каналов не будет реакций', 'No reactions under channel posts'), toggleChannelReactions),
+    makeRow('nextChannel', 'arrow_down', pt('Следующий канал в конце канала', 'Next channel at the end of a channel'), pt('Под последним постом — переход к следующему каналу с непрочитанным. Откройте канал заново', 'Under the last post — on to the next channel with unread posts. Open the channel again'), () => togglePlumaSetting('nextChannel')),
     makeRow('commentsButton', 'comments', pt('Кнопка комментариев под постами', 'Comments button under posts'), pt('Без неё комментарии открываются из меню поста', 'Without it the comments open from the post\'s menu'), () => togglePlumaSetting('commentsButton')),
     makeRow('hideSubscribeLine', 'link', pt('Скрывать «Подписаться» под постами', 'Hide «Subscribe» under posts'), pt('Только если это последняя строка поста и ссылка ведёт на этот же канал. Откройте канал заново', 'Only when it is the post\'s last line and the link leads to this channel. Open the channel again'), () => togglePlumaSetting('hideSubscribeLine')),
     makeCaption(pt('Голосовые', 'Voice')),
+    makeRow('skipOwnVoices', 'microphone', pt('Голосовые подряд — пропускать свои', 'Voice messages in a row — skip my own'), pt('Когда голосовое или кружок доиграли, следующим играет собеседник, а не вы', 'When a voice message or a round ends, the next one is the other side\'s, not yours'), () => togglePlumaSetting('skipOwnVoices')),
     makeRow('transcribeAccurate', 'transcribe', pt('Точная расшифровка голосовых', 'Accurate voice transcription'), pt('Модель крупнее (≈ 250 МБ, один раз): медленнее, но лучше слышит русский. Голос никуда не уходит', 'A bigger model (≈ 250 MB, once): slower, but hears better. The voice never leaves this computer'), () => togglePlumaSetting('transcribeAccurate')),
     makeCaption(pt('Вид и управление', 'Look and controls')),
     makeLinkRow('brush', pt('Тема как в приложении…', 'Theme as in the app…'), () => openThemePicker(openPlumaSettings)),
@@ -746,6 +748,7 @@ export default function initPlumaGram() {
   window.addEventListener('keydown', onKeyDown, {capture: true});
   initMessageTarget();
   initFilters();
+  import('@/plumagram/nextChannel').then(({initNextChannel}) => initNextChannel());
   initServiceFileLine();
   initThemes();
   // * the copying of a shared folder goes on after a break (the page was closed meanwhile), once signed in
