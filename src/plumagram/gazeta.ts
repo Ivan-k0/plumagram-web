@@ -10,7 +10,8 @@ import rootScope from '@lib/rootScope';
 import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
 import {formatDate, plumaSettings, pt} from '@/plumagram/settings';
 import {withoutSubscribeLine} from '@/plumagram/subscribeLine';
-import {closeOverlay, createOverlay, focusSoon, makeSwitchRow, makeTitle} from '@/plumagram/overlay';
+import {closeOverlay, createOverlay, focusSoon, makeCaption, makeLinkRow, makeSwitchRow, makeTitle, openChoicePicker} from '@/plumagram/overlay';
+import {matchChannel, nextShelfColor, orderChannels, SHELF_COLORS, tickedFirst, type ChannelEntry, type GazetaOrder, type GazetaShelf} from '@/plumagram/gazetaShelves';
 import {toast} from '@components/toast';
 import {copyTextToClipboard} from '@helpers/clipboard';
 import createContextMenu from '@helpers/dom/createContextMenu';
@@ -22,13 +23,26 @@ import {getMiddleware, Middleware} from '@helpers/middleware';
 const PER_CHANNEL = 30, FOLD_LINES = 8;
 const SETTINGS_KEY = 'plumagram:gazeta';
 
-type GazetaSettings = {markRead: boolean, archived: boolean, hidden: string[]};
+type GazetaSettings = {
+  markRead: boolean,
+  archived: boolean,
+  hidden: string[],
+  /** own collections of channels, and the one open ('' — «Все») */
+  shelves: GazetaShelf[],
+  activeShelf: string,
+  /** the order of the channels' list in the settings */
+  order: GazetaOrder
+};
+
+const DEFAULT_SETTINGS: GazetaSettings = {markRead: true, archived: false, hidden: [], shelves: [], activeShelf: '', order: 'chats'};
 
 function loadSettings(): GazetaSettings {
   try {
-    return {markRead: true, archived: false, hidden: [], ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')};
+    const settings: GazetaSettings = {...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')};
+    if(!settings.shelves.some((shelf) => shelf.id === settings.activeShelf)) settings.activeShelf = '';
+    return settings;
   } catch(err) {
-    return {markRead: true, archived: false, hidden: []};
+    return {...DEFAULT_SETTINGS};
   }
 }
 
@@ -39,11 +53,13 @@ function saveSettings(settings: GazetaSettings) {
 }
 
 type Post = {message: Message.message, channel: Chat.channel, unread: boolean};
+type FeedChannel = {channel: Chat.channel, readMax: number, unread: number};
 
-async function loadPosts(settings: GazetaSettings): Promise<Post[]> {
+/** Every channel one reads, in the chat list's order */
+async function loadChannels(archived: boolean): Promise<FeedChannel[]> {
   const managers = bindManagersToSession(rootScope.managers);
-  const folders = settings.archived ? [0, 1] : [0];
-  const channels: {channel: Chat.channel, readMax: number, unread: number}[] = [];
+  const folders = archived ? [0, 1] : [0];
+  const channels: FeedChannel[] = [];
   for(const folder_id of folders) {
     const result = await managers.apiManager.invokeApi('messages.getDialogs', {
       offset_date: 0, offset_id: 0, offset_peer: {_: 'inputPeerEmpty'}, limit: 100, hash: '0', folder_id
@@ -54,21 +70,51 @@ async function loadPosts(settings: GazetaSettings): Promise<Post[]> {
     for(const dialog of result.dialogs || []) {
       if(dialog.peer?._ !== 'peerChannel') continue;
       const channel = chats.get('' + dialog.peer.channel_id);
-      if(!channel?.pFlags?.broadcast || settings.hidden.includes('' + channel.id)) continue;
+      if(!channel?.pFlags?.broadcast) continue;
       channels.push({channel, readMax: dialog.read_inbox_max_id || 0, unread: dialog.unread_count || 0});
     }
   }
+  return channels;
+}
 
+/** The channels the feed shows now: not hidden, and in the open collection when there is one */
+function feedChannels(channels: FeedChannel[], settings: GazetaSettings) {
+  const shelf = settings.shelves.find((shelf) => shelf.id === settings.activeShelf);
+  return channels.filter(({channel}) => {
+    const id = '' + channel.id;
+    return !settings.hidden.includes(id) && (!shelf || shelf.channels.includes(id));
+  });
+}
+
+// * what was gathered stays a couple of minutes: a switch between collections or a return from the settings
+// * draws the feed at once instead of asking every channel again
+const CACHE_MS = 120e3;
+let cache: {at: number, archived: boolean, channels: FeedChannel[], posts: Map<string, Post[]>};
+
+async function loadPosts(settings: GazetaSettings): Promise<Post[]> {
+  const managers = bindManagersToSession(rootScope.managers);
+  if(!cache || cache.archived !== settings.archived || Date.now() - cache.at > CACHE_MS) {
+    cache = {at: Date.now(), archived: settings.archived, channels: await loadChannels(settings.archived), posts: new Map()};
+  }
+  const {posts: cached} = cache;
   const posts: Post[] = [];
+  const channels = feedChannels(cache.channels, settings).filter(({channel}) => {
+    const have = cached.get('' + channel.id);
+    if(have) posts.push(...have);
+    return !have;
+  });
   await Promise.all(channels.map(async({channel, readMax, unread}) => {
     const history = await managers.apiManager.invokeApi('messages.getHistory', {
       peer: {_: 'inputPeerChannel', channel_id: channel.id, access_hash: channel.access_hash},
       offset_id: 0, offset_date: 0, add_offset: 0, limit: Math.max(PER_CHANNEL, Math.min(unread, 100)), max_id: 0, min_id: 0, hash: '0'
     } as any).catch((): any => undefined) as any;
+    const own: Post[] = [];
     for(const message of (history?.messages || []) as Message.message[]) {
       if(message._ !== 'message') continue;
-      posts.push({message, channel, unread: message.id > readMax});
+      own.push({message, channel, unread: message.id > readMax});
     }
+    if(history) cached.set('' + channel.id, own);
+    posts.push(...own);
   }));
 
   // * an album is one post: its first message, with the count of the others
@@ -252,6 +298,10 @@ function attachPostMenu(list: HTMLElement, overlay: HTMLElement, middleware: Mid
         hotReloadGuard.showForwardPopup({[peerId]: [mid]});
       }
     }, {
+      icon: 'folder',
+      regularText: pt('Сортировать…', 'Sort…'),
+      onClick: () => sortIntoShelf(post.channel, list)
+    }, {
       icon: 'hide',
       danger: true,
       separator: true,
@@ -330,6 +380,8 @@ function watchRead(list: HTMLElement, settings: GazetaSettings) {
       const card = entry.target as HTMLElement;
       if(!entry.isIntersecting || !card.classList.contains('is-unread')) continue;
       card.classList.remove('is-unread');
+      // * the kept feed knows it too: back in it, the post is read
+      ((card as any).pgPost as Post).unread = false;
       const channel = (card as any).pgChannel as Chat.channel;
       const id = +card.dataset.id;
       const was = pending.get(card.dataset.channel);
@@ -368,7 +420,9 @@ export async function openGazeta() {
   const list = document.createElement('div');
   list.className = 'pg-gz-list';
   list.textContent = pt('Собираю посты каналов…', 'Gathering the channels\' posts…');
-  panel.append(title, list);
+  panel.append(title);
+  if(settings.shelves.length) panel.append(makeShelfBar(settings));
+  panel.append(list);
   const overlay = createOverlay(panel);
   focusSoon(panel);
 
@@ -381,7 +435,9 @@ export async function openGazeta() {
   }
   if(!list.isConnected) return;
   if(!posts.length) {
-    list.textContent = pt('В подписках нет каналов.', 'No channels in your subscriptions.');
+    list.textContent = settings.activeShelf ?
+      pt('В этой подборке пока нет постов. Каналы в неё добавляются в настройках «Газеты» или из меню поста.', 'No posts in this collection yet. Channels are added to it in Gazeta settings or from a post\'s menu.') :
+      pt('В подписках нет каналов.', 'No channels in your subscriptions.');
     return;
   }
 
@@ -427,6 +483,62 @@ export async function openGazeta() {
   }).observe(document.body, {childList: true});
 }
 
+/** «Все» and the collections under the header: a click opens one, the feed showing only its channels */
+function makeShelfBar(settings: GazetaSettings) {
+  const bar = document.createElement('div');
+  bar.className = 'pg-gz-shelves';
+  bar.setAttribute('role', 'tablist');
+  const tabs = [{id: '', name: pt('Все', 'All'), color: ''}, ...settings.shelves];
+  tabs.forEach(({id, name, color}) => {
+    const tab = document.createElement('button');
+    tab.className = 'pg-gz-shelf' + (id === settings.activeShelf ? ' is-active' : '');
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(id === settings.activeShelf));
+    tab.textContent = name;
+    tab.dir = 'auto';
+    if(color) tab.style.setProperty('--pg-shelf-color', color);
+    tab.addEventListener('click', () => {
+      if(id === settings.activeShelf) return;
+      const fresh = loadSettings();
+      fresh.activeShelf = id;
+      saveSettings(fresh);
+      closeOverlay();
+      openGazeta();
+    });
+    bar.append(tab);
+  });
+  return bar;
+}
+
+/** «Сортировать…» from a post: the collections, each one putting the channel in or taking it out */
+function sortIntoShelf(channel: Chat.channel, list: HTMLElement) {
+  const settings = loadSettings();
+  if(!settings.shelves.length) {
+    toast(pt('Подборок пока нет — первую можно создать в настройках «Газеты»', 'No collections yet — make the first one in Gazeta settings'));
+    return;
+  }
+  const id = '' + channel.id;
+  openChoicePicker(pt('Сортировать', 'Sort'), settings.shelves.map((shelf) => {
+    const has = shelf.channels.includes(id);
+    return {
+      text: (has ? '✓ ' : '') + shelf.name,
+      icon: 'folder' as Icon,
+      run: () => {
+        const fresh = loadSettings();
+        const target = fresh.shelves.find((s) => s.id === shelf.id);
+        if(!target) return;
+        target.channels = has ? target.channels.filter((c) => c !== id) : [...target.channels, id];
+        saveSettings(fresh);
+        toast(has ?
+          pt(`«${channel.title}» убран из подборки «${shelf.name}»`, `«${channel.title}» is out of «${shelf.name}»`) :
+          pt(`«${channel.title}» — в подборке «${shelf.name}»`, `«${channel.title}» is in «${shelf.name}»`));
+        // * taken out of the open collection, its posts leave the feed at once
+        if(has && fresh.activeShelf === shelf.id) list.querySelectorAll(`.pg-gz-post[data-channel="${id}"]`).forEach((el) => el.remove());
+      }
+    };
+  }));
+}
+
 function openGazetaSettings() {
   const settings = loadSettings();
   const panel = document.createElement('div');
@@ -439,11 +551,215 @@ function openGazetaSettings() {
     saveSettings(settings);
   }, {icon: key === 'markRead' ? 'readchats' : 'archive'});
 
-  panel.append(
-    makeTitle(pt('Настройки Газеты', 'Gazeta settings'), true, () => openGazeta()),
+  const reopen = () => openGazetaSettings();
+  const orderNames: {[key in GazetaOrder]: string} = {
+    chats: pt('Как в списке чатов', 'As in the chat list'),
+    name: pt('По алфавиту', 'Alphabetical'),
+    subscribers: pt('По подписчикам', 'By subscribers')
+  };
+
+  const scroll = document.createElement('div');
+  scroll.className = 'pg-list';
+  scroll.append(
     row('markRead', pt('Отмечать прочитанным', 'Mark as read'), pt('Пролистанный пост — прочитан и в канале', 'A post scrolled past is read in its channel too')),
-    row('archived', pt('Каналы из архива', 'Archived channels'), pt('Показывать и посты каналов из архива', 'Show the posts of archived channels too'))
+    row('archived', pt('Каналы из архива', 'Archived channels'), pt('Показывать и посты каналов из архива', 'Show the posts of archived channels too')),
+    makeCaption(pt('Каналы', 'Channels')),
+    makeLinkRow('channel', pt('Каналы в «Газете»', 'Channels in Gazeta'), () => {
+      closeOverlay();
+      openChannelPicker(pt('Каналы в «Газете»', 'Channels in Gazeta'), (id) => !loadSettings().hidden.includes(id), (id) => {
+        const fresh = loadSettings();
+        fresh.hidden = fresh.hidden.includes(id) ? fresh.hidden.filter((h) => h !== id) : [...fresh.hidden, id];
+        saveSettings(fresh);
+      }, reopen);
+    }),
+    makeLinkRow('down_up', pt('Порядок', 'Order') + ': ' + orderNames[settings.order], () => {
+      openChoicePicker(pt('Порядок', 'Order'), (Object.keys(orderNames) as GazetaOrder[]).map((order) => ({
+        text: (order === settings.order ? '✓ ' : '') + orderNames[order],
+        run: () => {
+          const fresh = loadSettings();
+          fresh.order = order;
+          saveSettings(fresh);
+          reopen();
+        }
+      })));
+    }),
+    makeCaption(pt('Подборки', 'Collections')),
+    ...settings.shelves.map((shelf) => {
+      const link = makeLinkRow('folder', shelf.name, () => {
+        closeOverlay();
+        openShelfEditor(shelf.id);
+      });
+      link.style.setProperty('--pg-shelf-color', shelf.color);
+      link.classList.add('pg-gz-shelf-row');
+      return link;
+    }),
+    makeLinkRow('add', pt('Новая подборка', 'New collection'), () => {
+      closeOverlay();
+      openShelfEditor();
+    })
   );
+  const hint = document.createElement('div');
+  hint.className = 'pg-settings-hint';
+  hint.textContent = pt('Когда подборка открыта в «Газете», показываются только эти каналы.', 'When a collection is open in Gazeta, only its channels are shown.');
+  scroll.append(hint);
+
+  panel.append(makeTitle(pt('Настройки Газеты', 'Gazeta settings'), true, () => openGazeta()), scroll);
   createOverlay(panel, undefined, () => openGazeta());
   focusSoon(panel);
+}
+
+/** The channels one reads, as entries for a list: the kept ones when the feed has just gathered them */
+async function channelEntries(): Promise<(ChannelEntry & {channel: Chat.channel})[]> {
+  const settings = loadSettings();
+  const channels = cache?.archived === settings.archived && Date.now() - cache.at < CACHE_MS ? cache.channels : await loadChannels(settings.archived);
+  return orderChannels(channels.map(({channel}) => ({
+    id: '' + channel.id,
+    title: channel.title,
+    username: channel.username || channel.usernames?.find((u) => u.pFlags?.active)?.username,
+    subscribers: channel.participants_count,
+    channel
+  })), settings.order);
+}
+
+/** A list of the channels with ticks and «Найти канал» over it: the ticked first, in the chosen order */
+async function openChannelPicker(titleText: string, isTicked: (id: string) => boolean, toggle: (id: string) => void, onBack: () => void, footer?: HTMLElement) {
+  const panel = document.createElement('div');
+  panel.className = 'pg-panel';
+  panel.setAttribute('role', 'dialog');
+  panel.tabIndex = -1;
+
+  const searchBar = document.createElement('label');
+  searchBar.className = 'pg-palette-search';
+  const input = document.createElement('input');
+  input.className = 'pg-palette-input';
+  input.placeholder = pt('Найти канал', 'Find a channel');
+  input.setAttribute('aria-label', pt('Поиск каналов', 'Search channels'));
+  searchBar.append(Icon('search'), input);
+
+  const count = document.createElement('div');
+  count.className = 'pg-settings-caption';
+  const list = document.createElement('div');
+  list.className = 'pg-list';
+  list.textContent = pt('Собираю каналы…', 'Gathering the channels…');
+
+  panel.append(makeTitle(titleText, true, onBack), searchBar, count, list);
+  if(footer) panel.append(footer);
+  createOverlay(panel, undefined, onBack);
+  focusSoon(input);
+
+  let entries: Awaited<ReturnType<typeof channelEntries>>;
+  try {
+    entries = await channelEntries();
+  } catch(err) {
+    list.textContent = pt('Не удалось загрузить каналы', 'Could not load the channels');
+    return;
+  }
+  // * the ticked go first once, when the list opens: a tick given here does not make the row jump away
+  entries = tickedFirst(entries, (entry) => isTicked(entry.id));
+
+  const render = () => {
+    const found = entries.filter((entry) => matchChannel(entry, input.value));
+    const ticked = entries.filter((entry) => isTicked(entry.id)).length;
+    count.textContent = input.value.trim() ?
+      (found.length ? pt(`Найдено: ${found.length}`, `Found: ${found.length}`) : pt('Каналы не найдены', 'No channels found')) :
+      pt(`Каналы: ${ticked} из ${entries.length}`, `Channels: ${ticked} of ${entries.length}`);
+    list.replaceChildren(...found.map((entry) => {
+      const sub = [entry.username ? '@' + entry.username : '', entry.subscribers ? pt(`${entry.subscribers} подписчиков`, `${entry.subscribers} subscribers`) : ''].filter(Boolean).join(' · ');
+      return makeSwitchRow(entry.title, sub, () => isTicked(entry.id), () => {
+        toggle(entry.id);
+        const ticked = entries.filter((e) => isTicked(e.id)).length;
+        if(!input.value.trim()) count.textContent = pt(`Каналы: ${ticked} из ${entries.length}`, `Channels: ${ticked} of ${entries.length}`);
+      });
+    }));
+  };
+  input.addEventListener('input', render);
+  render();
+}
+
+/** A collection made or changed: its name, its channels, and «Удалить» for one that is there */
+function openShelfEditor(shelfId?: string) {
+  const settings = loadSettings();
+  const existing = settings.shelves.find((shelf) => shelf.id === shelfId);
+  // * a new one is kept only once it has a name: until then its channels are held here
+  const draft: GazetaShelf = existing ? {...existing, channels: existing.channels.slice()} :
+    {id: '' + Date.now(), name: '', color: nextShelfColor(settings.shelves), channels: []};
+
+  const save = () => {
+    const fresh = loadSettings();
+    const at = fresh.shelves.findIndex((shelf) => shelf.id === draft.id);
+    if(at === -1) fresh.shelves.push(draft);
+    else fresh.shelves[at] = draft;
+    saveSettings(fresh);
+  };
+
+  const footer = document.createElement('div');
+  footer.className = 'pg-gz-shelf-footer';
+  const name = document.createElement('input');
+  name.className = 'pg-palette-input';
+  name.value = draft.name;
+  name.maxLength = 32;
+  name.dir = 'auto';
+  name.placeholder = pt('Название подборки', 'Collection name');
+  name.setAttribute('aria-label', pt('Название', 'Name'));
+  name.addEventListener('input', () => {
+    draft.name = name.value.trim();
+    if(existing && draft.name) save();
+  });
+
+  const colors = document.createElement('div');
+  colors.className = 'pg-gz-shelf-colors';
+  colors.setAttribute('role', 'radiogroup');
+  SHELF_COLORS.forEach((color) => {
+    const dot = document.createElement('button');
+    dot.className = 'pg-gz-shelf-color' + (color === draft.color ? ' is-active' : '');
+    dot.style.setProperty('--pg-shelf-color', color);
+    dot.setAttribute('role', 'radio');
+    dot.setAttribute('aria-checked', String(color === draft.color));
+    dot.setAttribute('aria-label', color);
+    dot.addEventListener('click', () => {
+      draft.color = color;
+      colors.querySelectorAll('.pg-gz-shelf-color').forEach((d) => {
+        d.classList.toggle('is-active', d === dot);
+        d.setAttribute('aria-checked', String(d === dot));
+      });
+      if(existing) save();
+    });
+    colors.append(dot);
+  });
+
+  const done = document.createElement('button');
+  done.className = 'btn-primary btn-color-primary pg-gz-shelf-done';
+  done.textContent = existing ? pt('Готово', 'Done') : pt('Создать', 'Create');
+  done.addEventListener('click', () => {
+    if(!draft.name) {
+      toast(pt('Дайте подборке название', 'Give the collection a name'));
+      name.focus();
+      return;
+    }
+    save();
+    closeOverlay();
+    openGazetaSettings();
+  });
+
+  footer.append(name, colors, done);
+  if(existing) {
+    const remove = document.createElement('button');
+    remove.className = 'btn-primary btn-transparent danger pg-gz-shelf-delete';
+    remove.textContent = pt('Удалить подборку', 'Delete the collection');
+    remove.addEventListener('click', () => {
+      const fresh = loadSettings();
+      fresh.shelves = fresh.shelves.filter((shelf) => shelf.id !== draft.id);
+      if(fresh.activeShelf === draft.id) fresh.activeShelf = '';
+      saveSettings(fresh);
+      toast(pt(`Подборка «${draft.name}» удалена`, `Collection «${draft.name}» deleted`));
+      closeOverlay();
+      openGazetaSettings();
+    });
+    footer.append(remove);
+  }
+
+  openChannelPicker(existing ? existing.name : pt('Новая подборка', 'New collection'), (id) => draft.channels.includes(id), (id) => {
+    draft.channels = draft.channels.includes(id) ? draft.channels.filter((c) => c !== id) : [...draft.channels, id];
+    if(existing) save();
+  }, () => openGazetaSettings(), footer);
 }
