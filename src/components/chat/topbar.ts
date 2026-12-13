@@ -4,6 +4,7 @@ import type Chat from '@components/chat/chat';
 import {RIGHT_COLUMN_ACTIVE_CLASSNAME, LEFT_COLUMN_ACTIVE_CLASSNAME} from '@lib/appColumns';
 import mediaSizes, {ScreenSize} from '@helpers/mediaSizes';
 import rootScope, {BroadcastEvents} from '@lib/rootScope';
+import {pt} from '@/plumagram/settings';
 import ButtonIcon from '@components/buttonIcon';
 import ButtonMenuToggle from '@components/buttonMenuToggle';
 import createChatPinnedMessage, {ChatPinnedMessageController} from '@components/chat/pinnedMessage';
@@ -689,6 +690,12 @@ export default class ChatTopbar {
         const fullPeer = await this.managers.appProfileManager.getCachedProfileByPeerId(this.peerId);
         return fullPeer && 'pFlags' in fullPeer && !!fullPeer.pFlags.translations_disabled;
       }
+    }, {
+      // * PlumaGram: «Экспорт чата» — the whole history as one file, where the chat allows copying
+      icon: 'download',
+      regularText: pt('Экспорт чата', 'Export chat'),
+      onClick: () => import('@/plumagram/chatExport').then(({openChatExport}) => openChatExport(this.peerId)),
+      verify: async() => !this.chat.threadId && !(await this.managers.appPeersManager.noForwards(this.peerId))
     }, {
       icon: 'lock',
       text: 'BlockUser',
