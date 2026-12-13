@@ -1,0 +1,1 @@
+{"version":3,"file":"isObject-ShzWL4c2.js","names":["isObject","object"],"sources":["../../src/helpers/object/isObject.ts"],"sourcesContent":["export default function isObject<T extends Record<any, any>>(object: any): object is T {\n  return typeof(object) === 'object' && object !== null;\n}\n"],"mappings":";AAAA,SAAwBA,EAAqC,EAA0B,CACrF,OAAO,OAAOC,GAAY,YAAYA,CACxC"}
