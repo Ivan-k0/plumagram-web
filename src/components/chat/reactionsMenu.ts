@@ -40,6 +40,7 @@ import {PAID_REACTION_EMOJI_DOCID} from '@lib/customEmoji/constants';
 import {StarsStar} from '@components/stars/starsAmount';
 import {cleanEmoji} from '@lib/richTextProcessor/fixEmoji';
 import {hotReloadGuard} from '@lib/solidjs/hotReloadGuardProvider';
+import {countReaction, sortByUsage} from '@/plumagram/reactionUsage';
 
 const REACTIONS_CLASS_NAME = 'btn-menu-reactions';
 const REACTION_CLASS_NAME = REACTIONS_CLASS_NAME + '-reaction';
@@ -106,7 +107,12 @@ export class ChatReactionsMenu {
   }) {
     this.managers = options.managers;
     this.middlewareHelper = options.middleware ? options.middleware.create() : getMiddleware();
-    this.onFinish = options.onFinish;
+    // * PlumaGram: the reactions put count, the more used stand first next time
+    this.onFinish = options.isTags || options.isEffects ? options.onFinish : (reaction) => {
+      if(reaction instanceof Promise) reaction.then((reaction) => reaction && countReaction(reaction), noop);
+      else if(reaction) countReaction(reaction);
+      options.onFinish(reaction);
+    };
     this.listenerSetter = new ListenerSetter();
     this.size = options.size ?? REACTION_SIZE;
     this.openSide = options.openSide ?? 'bottom';
@@ -269,6 +275,7 @@ export class ChatReactionsMenu {
         return;
       }
 
+      peerAvailableReactions = {...peerAvailableReactions, reactions: sortByUsage(peerAvailableReactions.reactions)};
       this.reactions = peerAvailableReactions.reactions;
       // At reactions_uniq_max the message can take no new distinct reaction, so hide the
       // custom-emoji search/packs (like tdesktop/iOS/Android) — the grid is already narrowed
