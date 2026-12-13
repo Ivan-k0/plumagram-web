@@ -19,6 +19,7 @@ import {openGazeta} from '@/plumagram/gazeta';
 import contextMenuController from '@helpers/contextMenuController';
 import IconElement from '@components/icon';
 import rootScope from '@lib/rootScope';
+import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
 import '@/plumagram/plumagram.scss';
 
 type PaletteAction = {
@@ -218,6 +219,39 @@ const ACTIONS: PaletteAction[] = [{
   keywords: 'reactions channels реакции каналы скрыть',
   state: () => onOff(plumaSettings().hideChannelReactions),
   run: toggleChannelReactions
+}, ...([
+  ['hideSubscribeLine', () => pt('Скрывать «Подписаться» под постами', 'Hide «Subscribe» under posts'), 'subscribe join link channel подписаться ссылка канал'],
+  ['commentsButton', () => pt('Кнопка комментариев под постами', 'Comments button under posts'), 'comments discuss channel комментарии обсудить канал'],
+  ['nextChannel', () => pt('Следующий канал в конце канала', 'Next channel at the end of a channel'), 'next channel unread следующий канал непрочитанный'],
+  ['hideBlocked', () => pt('Скрывать сообщения заблокированных', 'Hide messages of blocked users'), 'blocked block hide заблокированные скрыть'],
+  ['skipOwnVoices', () => pt('Голосовые подряд — пропускать свои', 'Voice messages in a row — skip my own'), 'voice round play next голосовые кружки подряд свои']
+] as const).map(([id, title, keywords]): PaletteAction => ({
+  id,
+  title,
+  keywords,
+  state: () => onOff(plumaSettings()[id]),
+  run: () => {
+    togglePlumaSetting(id);
+    if(id === 'hideBlocked') import('@/plumagram/blocked').then(({onHideBlockedChanged}) => onHideBlockedChanged());
+  }
+})), {
+  id: 'exportChat',
+  title: () => pt('Экспорт чата…', 'Export chat…'),
+  keywords: 'export save history file html txt экспорт сохранить история файл',
+  run: async() => {
+    const managers = bindManagersToSession(rootScope.managers);
+    const {default: appImManager} = await import('@lib/appImManager');
+    const peerId = appImManager.chat?.peerId;
+    if(!peerId) {
+      toast(pt('Сначала открой чат', 'Open a chat first'));
+      return;
+    }
+    if(await managers.appPeersManager.noForwards(peerId)) {
+      toast(pt('В этом чате запрещено копирование', 'Copying is not allowed in this chat'));
+      return;
+    }
+    import('@/plumagram/chatExport').then(({openChatExport}) => openChatExport(peerId));
+  }
 }, {
   id: 'muteChat',
   title: () => pt('Тихий режим этого чата…', 'Mute this chat for…'),
