@@ -15,8 +15,11 @@ import {matchChannel, nextShelfColor, orderChannels, SHELF_COLORS, tickedFirst, 
 import {toast} from '@components/toast';
 import {copyTextToClipboard} from '@helpers/clipboard';
 import createContextMenu from '@helpers/dom/createContextMenu';
+import type {ButtonMenuItemOptionsVerifiable} from '@components/buttonMenu';
 import Icon from '@components/icon';
 import wrapRichText from '@lib/richTextProcessor/wrapRichText';
+import I18n from '@lib/langPack';
+import numberThousandSplitter from '@helpers/number/numberThousandSplitter';
 import type {Chat, Message, MessageEntity} from '@layer';
 import {getMiddleware, Middleware} from '@helpers/middleware';
 
@@ -297,11 +300,7 @@ function attachPostMenu(list: HTMLElement, overlay: HTMLElement, middleware: Mid
         await managers.appMessagesManager.reloadMessages(peerId, [mid]);
         hotReloadGuard.showForwardPopup({[peerId]: [mid]});
       }
-    }, {
-      icon: 'folder',
-      regularText: pt('Сортировать…', 'Sort…'),
-      onClick: () => sortIntoShelf(post.channel, list)
-    }, {
+    }, ...shelfButtons(() => post, list), {
       icon: 'hide',
       danger: true,
       separator: true,
@@ -510,33 +509,46 @@ function makeShelfBar(settings: GazetaSettings) {
   return bar;
 }
 
-/** «Сортировать…» from a post: the collections, each one putting the channel in or taking it out */
-function sortIntoShelf(channel: Chat.channel, list: HTMLElement) {
-  const settings = loadSettings();
-  if(!settings.shelves.length) {
-    toast(pt('Подборок пока нет — первую можно создать в настройках «Газеты»', 'No collections yet — make the first one in Gazeta settings'));
-    return;
-  }
-  const id = '' + channel.id;
-  openChoicePicker(pt('Сортировать', 'Sort'), settings.shelves.map((shelf) => {
-    const has = shelf.channels.includes(id);
-    return {
-      text: (has ? '✓ ' : '') + shelf.name,
-      icon: 'folder' as Icon,
-      run: () => {
-        const fresh = loadSettings();
-        const target = fresh.shelves.find((s) => s.id === shelf.id);
-        if(!target) return;
-        target.channels = has ? target.channels.filter((c) => c !== id) : [...target.channels, id];
-        saveSettings(fresh);
-        toast(has ?
-          pt(`«${channel.title}» убран из подборки «${shelf.name}»`, `«${channel.title}» is out of «${shelf.name}»`) :
-          pt(`«${channel.title}» — в подборке «${shelf.name}»`, `«${channel.title}» is in «${shelf.name}»`));
-        // * taken out of the open collection, its posts leave the feed at once
-        if(has && fresh.activeShelf === shelf.id) list.querySelectorAll(`.pg-gz-post[data-channel="${id}"]`).forEach((el) => el.remove());
-      }
-    };
-  }));
+/**
+ * «Сортировать»: the collections right in a post's menu — «В подборку «…»» puts its channel in, «Убрать из «…»»
+ * takes it out (the feed stays open under the menu); with no collection yet, a hint where to make one
+ */
+function shelfButtons(getPost: () => Post, list: HTMLElement): ButtonMenuItemOptionsVerifiable[] {
+  const {shelves} = loadSettings();
+  if(!shelves.length) return [{
+    icon: 'folder',
+    regularText: pt('Сортировать…', 'Sort…'),
+    onClick: () => toast(pt('Подборок пока нет — первую можно создать в настройках «Газеты»', 'No collections yet — make the first one in Gazeta settings'))
+  }];
+
+  const inShelf = (shelfId: string) => !!loadSettings().shelves.find((s) => s.id === shelfId)?.channels.includes('' + getPost().channel.id);
+  const toggle = (shelf: GazetaShelf) => {
+    const {channel} = getPost();
+    const id = '' + channel.id;
+    const fresh = loadSettings();
+    const target = fresh.shelves.find((s) => s.id === shelf.id);
+    if(!target) return;
+    const had = target.channels.includes(id);
+    target.channels = had ? target.channels.filter((c) => c !== id) : [...target.channels, id];
+    saveSettings(fresh);
+    toast(had ?
+      pt(`«${channel.title}» убран из подборки «${shelf.name}»`, `«${channel.title}» is out of «${shelf.name}»`) :
+      pt(`«${channel.title}» — в подборке «${shelf.name}»`, `«${channel.title}» is in «${shelf.name}»`));
+    // * taken out of the open collection, its posts leave the feed at once
+    if(had && fresh.activeShelf === shelf.id) list.querySelectorAll(`.pg-gz-post[data-channel="${id}"]`).forEach((el) => el.remove());
+  };
+
+  return shelves.flatMap((shelf): ButtonMenuItemOptionsVerifiable[] => [{
+    icon: 'folder',
+    regularText: pt(`В подборку «${shelf.name}»`, `To «${shelf.name}»`),
+    verify: () => !inShelf(shelf.id),
+    onClick: () => toggle(shelf)
+  }, {
+    icon: 'folder',
+    regularText: pt(`Убрать из «${shelf.name}»`, `Out of «${shelf.name}»`),
+    verify: () => inShelf(shelf.id),
+    onClick: () => toggle(shelf)
+  }]);
 }
 
 function openGazetaSettings() {
@@ -664,7 +676,7 @@ async function openChannelPicker(titleText: string, isTicked: (id: string) => bo
       (found.length ? pt(`Найдено: ${found.length}`, `Found: ${found.length}`) : pt('Каналы не найдены', 'No channels found')) :
       pt(`Каналы: ${ticked} из ${entries.length}`, `Channels: ${ticked} of ${entries.length}`);
     list.replaceChildren(...found.map((entry) => {
-      const sub = [entry.username ? '@' + entry.username : '', entry.subscribers ? pt(`${entry.subscribers} подписчиков`, `${entry.subscribers} subscribers`) : ''].filter(Boolean).join(' · ');
+      const sub = [entry.username ? '@' + entry.username : '', entry.subscribers ? I18n.format('Subscribers', true, [numberThousandSplitter(entry.subscribers)]) : ''].filter(Boolean).join(' · ');
       return makeSwitchRow(entry.title, sub, () => isTicked(entry.id), () => {
         toggle(entry.id);
         const ticked = entries.filter((e) => isTicked(e.id)).length;
