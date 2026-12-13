@@ -8,7 +8,7 @@
 
 import rootScope from '@lib/rootScope';
 import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
-import {pt} from '@/plumagram/settings';
+import {formatDate, pt} from '@/plumagram/settings';
 import {closeOverlay, createOverlay, focusSoon, makeSwitchRow, makeTitle} from '@/plumagram/overlay';
 import {toast} from '@components/toast';
 import {copyTextToClipboard} from '@helpers/clipboard';
@@ -246,8 +246,8 @@ function renderPost(post: Post, showHeader: boolean, avatars: Map<string, HTMLEl
   // * a date of its own direction: «2 мар. 09:14» is not reordered by a right-to-left line
   const date = document.createElement('span');
   date.dir = 'auto';
-  date.textContent = (sameDay ? '' : time.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ') +
-    time.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  date.textContent = (sameDay ? '' : formatDate(time, {day: 'numeric', month: 'short'}) + ' ') +
+    formatDate(time, {hour: '2-digit', minute: '2-digit'});
   meta.append(date);
   footer.append(reactions, meta);
   card.append(footer);

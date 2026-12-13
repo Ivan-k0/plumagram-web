@@ -4,7 +4,7 @@
  */
 
 import {toast} from '@components/toast';
-import {pt} from '@/plumagram/settings';
+import {formatDate, pt} from '@/plumagram/settings';
 import {getTargetBubble} from '@/plumagram/target';
 import {openChoicePicker} from '@/plumagram/overlay';
 import type {Message} from '@layer';
@@ -149,7 +149,7 @@ export async function toggleChatTranslation() {
 }
 
 function formatWhen(date: Date) {
-  const time = date.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  const time = formatDate(date, {hour: '2-digit', minute: '2-digit'});
   const isToday = date.toDateString() === new Date().toDateString();
   return isToday ? pt(`в ${time}`, `at ${time}`) : pt(`завтра в ${time}`, `tomorrow at ${time}`);
 }

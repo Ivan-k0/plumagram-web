@@ -69,6 +69,11 @@ export function togglePlumaSetting(key: 'noPeek' | 'noPeekBars' | 'noAds' | 'hid
   return settingsSignal()[key];
 }
 
+/** A date or a time in the interface's language and its 12/24-hour setting, not the browser's */
+export function formatDate(date: Date | number, options: Intl.DateTimeFormatOptions) {
+  return I18n.getDateTimeFormat(options).format(date);
+}
+
 /** Russian or English text, following the interface language */
 export function pt(ru: string, en: string) {
   const code = I18n.getLastRequestedLangCode() || document.documentElement.lang || navigator.language;

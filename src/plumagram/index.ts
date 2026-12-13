@@ -5,7 +5,7 @@
 
 import {createEffect, createRoot} from 'solid-js';
 import {toast} from '@components/toast';
-import {getLastNotifiedPeer, isQuietNow, plumaSettings, pt, setPlumaSetting, togglePlumaSetting} from '@/plumagram/settings';
+import {formatDate, getLastNotifiedPeer, isQuietNow, plumaSettings, pt, setPlumaSetting, togglePlumaSetting} from '@/plumagram/settings';
 import {MessageHotkeyAction, runMessageHotkey, toggleChatTranslation} from '@/plumagram/messageHotkeys';
 import {ChoiceOption, closeOverlay, createOverlay, isOverlayOpen, openChoicePicker, focusSoon, makeCaption, makeLinkRow, makeSwitchRow, makeTitle} from '@/plumagram/overlay';
 import {hideSimilarToHovered, initFilters, openFiltersManager} from '@/plumagram/filters';
@@ -75,7 +75,7 @@ export function toggleNoAds() {
 }
 
 function formatTime(ms: number) {
-  return new Date(ms).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  return formatDate(ms, {hour: '2-digit', minute: '2-digit'});
 }
 
 /** «Тихий режим» of the open chat: the mute window with short times on top (15 and 30 minutes) */

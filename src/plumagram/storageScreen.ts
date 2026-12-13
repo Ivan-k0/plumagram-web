@@ -9,7 +9,7 @@ import rootScope from '@lib/rootScope';
 import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
 import {toast} from '@components/toast';
 import IconElement from '@components/icon';
-import {pt} from '@/plumagram/settings';
+import {formatDate, pt} from '@/plumagram/settings';
 import {closeOverlay, createOverlay, focusSoon, makeTitle} from '@/plumagram/overlay';
 import {folderShare, shareProgress} from '@/plumagram/storageShare';
 import {openShareLink, openShareSetup} from '@/plumagram/storageShareScreen';
@@ -106,7 +106,7 @@ function recordRow(message: Message.message) {
   const date = document.createElement('div');
   date.className = 'pg-st-record-date';
   date.dir = 'auto';
-  date.textContent = new Date(message.date * 1000).toLocaleDateString([], {day: 'numeric', month: 'short'});
+  date.textContent = formatDate(message.date * 1000, {day: 'numeric', month: 'short'});
 
   row.append(thumb, text, date);
   row.addEventListener('click', () => openRecord(message));

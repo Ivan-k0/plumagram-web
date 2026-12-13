@@ -7,7 +7,7 @@
 import {toast} from '@components/toast';
 import rootScope from '@lib/rootScope';
 import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
-import {pt} from '@/plumagram/settings';
+import {formatDate, pt} from '@/plumagram/settings';
 import {getTargetBubble} from '@/plumagram/target';
 import {ChoiceOption, createOverlay, closeOverlay, openChoicePicker, focusSoon, makeTitle} from '@/plumagram/overlay';
 import type {Message} from '@layer';
@@ -238,7 +238,7 @@ async function openFolder(folder: CloudFolder) {
     const date = document.createElement('span');
     date.className = 'pg-item-target';
     date.dir = 'auto';
-    date.textContent = new Date(message.date * 1000).toLocaleDateString();
+    date.textContent = formatDate(message.date * 1000, {day: 'numeric', month: 'numeric', year: 'numeric'});
     item.append(label, date);
     item.addEventListener('click', async() => {
       closeOverlay();
