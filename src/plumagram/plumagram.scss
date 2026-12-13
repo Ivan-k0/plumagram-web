@@ -1374,3 +1374,15 @@ body:not(.animation-level-1) {
 .pg-gz-shelf-delete {
   width: 100%;
 }
+
+// * a long list of channels: the window takes the height it may, the list scrolls between the search and the footer
+.pg-gz-picker {
+  height: min(86vh, 760px);
+  max-height: 86vh;
+  overflow: hidden;
+
+  > .pg-list {
+    flex: 1;
+    min-height: 0;
+  }
+}

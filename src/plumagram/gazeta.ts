@@ -636,7 +636,7 @@ async function channelEntries(): Promise<(ChannelEntry & {channel: Chat.channel}
 /** A list of the channels with ticks and «Найти канал» over it: the ticked first, in the chosen order */
 async function openChannelPicker(titleText: string, isTicked: (id: string) => boolean, toggle: (id: string) => void, onBack: () => void, footer?: HTMLElement) {
   const panel = document.createElement('div');
-  panel.className = 'pg-panel';
+  panel.className = 'pg-panel pg-gz-picker';
   panel.setAttribute('role', 'dialog');
   panel.tabIndex = -1;
 
